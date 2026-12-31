@@ -1,4 +1,4 @@
-//! The C ABI of the web worker (tinyAsr.worker.ts) and iOS (include/t3_tinyasr.h). Strings are UTF-8
+//! The C ABI of the web worker (tinyAsr.worker.ts) and iOS (include/TinyAsrC/t3_tinyasr.h). Strings are UTF-8
 //! and NUL-terminated; lists are comma-separated.
 
 use crate::Engine;

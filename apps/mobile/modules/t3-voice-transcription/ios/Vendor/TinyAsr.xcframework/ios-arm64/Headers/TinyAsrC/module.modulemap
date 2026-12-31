@@ -1,0 +1,4 @@
+module TinyAsrC {
+  header "t3_tinyasr.h"
+  export *
+}
