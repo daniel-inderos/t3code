@@ -135,14 +135,24 @@
     },
     {
       "bundles": ["android", "desktop", "ios", "mobile", "web"],
-      "license": "Apache-2.0",
+      "license": "Apache-2.0 AND MIT",
       "name": "TinyASR",
       "sourceUrl": "https://github.com/dkaraush/tinyasr",
       "generatedNotices": [
         {
           "licenseId": "Apache-2.0",
           "preamble": [
-            "Telegram's on-device speech recognition. The model that dictation downloads is trained on YODAS v3 (CC BY 3.0) and comes with Silero VAD (MIT, Copyright (c) 2020-present Silero Team)."
+            "Telegram's on-device speech recognition. The model that dictation downloads is trained on YODAS v3 (CC BY 3.0) and comes with Silero VAD."
+          ]
+        },
+        {
+          "licenseId": "MIT",
+          "copyrights": [
+            "Copyright (c) 2020-present Silero Team (Silero VAD)",
+            "Copyright (c) 2015 Bartłomiej Kamiński (generic-array)",
+            "Copyright (c) 2021 Marvin Countryman (simd-adler32)",
+            "Copyright (c) 2018 Carl Lerche (bytes)",
+            "Copyright (c) 2015 Markus Westerlind (combine)"
           ]
         }
       ]

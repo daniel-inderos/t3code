@@ -77,7 +77,12 @@ object TinyAsr {
       val target = file(context, url)
       if (target.exists()) downloadedBytes += target.length() else fetch(url, target)
     }
+    checkNotCancelled()
     load(context, urls)
+  }
+
+  private fun checkNotCancelled() {
+    if (cancelled) throw IOException("The download was cancelled.")
   }
 
   private fun fetch(url: String, target: File) {
@@ -89,6 +94,7 @@ object TinyAsr {
     // Otherwise the platform unpacks the files that the server labels as gzip.
     connection.setRequestProperty("Accept-Encoding", "identity")
     try {
+      checkNotCancelled()
       if (connection.responseCode != HttpURLConnection.HTTP_OK) {
         throw IOException("$url: ${connection.responseCode}")
       }
@@ -104,7 +110,7 @@ object TinyAsr {
   private fun save(input: InputStream, partial: File) = partial.outputStream().use { output ->
     val buffer = ByteArray(64 * 1024)
     while (true) {
-      if (cancelled) throw IOException("The download was cancelled.")
+      checkNotCancelled()
       val count = input.read(buffer)
       if (count < 0) break
       output.write(buffer, 0, count)

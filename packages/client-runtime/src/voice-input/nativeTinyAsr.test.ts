@@ -53,7 +53,7 @@ it("stops offering the model once its files are gone", async () => {
   const { signal } = new AbortController();
   const recording = await tinyAsr.transcriber.prepare({ signal });
   await expect(recording.transcribe("/recording.m4a", { signal })).rejects.toMatchObject({
-    code: "transcription-failed",
+    code: "preparation-failed",
   });
   expect(tinyAsr.getSnapshot().state).toBe("missing");
 });

@@ -102,10 +102,16 @@ export function downloadTinyAsr(): Promise<boolean> {
   return done;
 }
 
-export const cancelTinyAsrDownload = () => download?.abort.abort();
+export function cancelTinyAsrDownload() {
+  if (!download) return;
+  download.abort.abort();
+  // The model may be loading by now.
+  unloadWorker();
+}
 
 async function forgetModel() {
-  await caches.delete(CACHE);
+  // Blocked storage has nothing left to forget.
+  await caches.delete(CACHE).catch(() => {});
   setModel({ state: "missing", downloaded: 0 });
 }
 

@@ -90,10 +90,11 @@ export function createNativeTinyAsr(native: () => NativeTinyAsr | null) {
             return text;
           } catch (cause) {
             throwIfVoiceTranscriptionAborted(signal);
-            // Files that could not be read are gone now.
-            setModel(readStored());
+            // Files that could not be read are gone now, so trying them again is no use.
+            const stored = readStored();
+            setModel(stored);
             throw new VoiceTranscriptionError({
-              code: "transcription-failed",
+              code: stored.state === "ready" ? "transcription-failed" : "preparation-failed",
               ...translatableMessage(msg("Voice transcription failed.")),
               cause,
             });

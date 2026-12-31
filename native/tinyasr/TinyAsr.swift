@@ -10,9 +10,10 @@ final class TinyAsr: @unchecked Sendable {
   /// The loaded model holds about 100 MB.
   private static let unloadAfter: TimeInterval = 5 * 60
 
-  /// Guards `task` and `finishedBytes`.
+  /// Guards `task`, `cancelled` and `finishedBytes`.
   private let lock = NSLock()
   private var task: URLSessionDownloadTask?
+  private var cancelled = false
   private var finishedBytes: Int64 = 0
 
   /// Runs one step at a time and owns `engine` and `uses`.
@@ -38,13 +39,17 @@ final class TinyAsr: @unchecked Sendable {
   }
 
   func cancelDownload() {
-    lock.withLock { task }?.cancel()
+    lock.withLock {
+      cancelled = true
+      task?.cancel()
+    }
   }
 
   /// Files that arrived before a failure are kept for the next attempt.
   func download(_ urls: [String]) async throws {
     lock.withLock {
       task = nil
+      cancelled = false
       finishedBytes = 0
     }
     var folder = directory
@@ -61,6 +66,7 @@ final class TinyAsr: @unchecked Sendable {
         finishedBytes += Int64(size)
       }
     }
+    if lock.withLock({ cancelled }) { throw CancellationError() }
     try await load(urls)
   }
 
@@ -76,8 +82,11 @@ final class TinyAsr: @unchecked Sendable {
           try FileManager.default.moveItem(at: arrived, to: target)
         })
       }
-      lock.withLock { self.task = task }
-      task.resume()
+      lock.withLock {
+        self.task = task
+        task.resume()
+        if cancelled { task.cancel() }
+      }
     }
   }
 
