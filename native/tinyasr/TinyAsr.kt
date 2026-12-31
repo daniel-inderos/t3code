@@ -44,6 +44,8 @@ object TinyAsr {
 
   @Volatile private var cancelled = false
 
+  @Volatile private var connection: HttpURLConnection? = null
+
   private val engineLock = Any()
   private var engine = 0L
   private var unload: ScheduledFuture<*>? = null
@@ -62,6 +64,8 @@ object TinyAsr {
 
   fun cancelDownload() {
     cancelled = true
+    // A stalled read would otherwise wait for its timeout.
+    connection?.disconnect()
   }
 
   /** Files that arrived before a failure are kept for the next attempt. */
@@ -79,6 +83,7 @@ object TinyAsr {
   private fun fetch(url: String, target: File) {
     val partial = File(target.path + ".part")
     val connection = URL(url).openConnection() as HttpURLConnection
+    this.connection = connection
     connection.connectTimeout = TIMEOUT_MILLIS
     connection.readTimeout = TIMEOUT_MILLIS
     // Otherwise the platform unpacks the files that the server labels as gzip.
@@ -91,6 +96,7 @@ object TinyAsr {
       if (!partial.renameTo(target)) throw IOException("Could not store ${target.name}")
     } finally {
       partial.delete()
+      this.connection = null
       connection.disconnect()
     }
   }

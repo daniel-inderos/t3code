@@ -6,6 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 root="$(cd ../.. && pwd)"
 module="$root/apps/mobile/modules/t3-voice-transcription"
 ./fetch-upstream.sh
+# Installs the pinned toolchain, which the parallel builds below would each try to do.
+cargo --version > /dev/null
 
 # Builder paths would end up in panic messages and make every machine's output different.
 remap="--remap-path-prefix=$PWD=/tinyasr --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
@@ -17,7 +19,8 @@ case "${1:-}" in
     mkdir -p "$out"
     build wasm32-unknown-unknown "-C target-feature=+simd128" web &
     build wasm32-unknown-unknown "-C target-feature=+simd128,+relaxed-simd" web-relaxed &
-    wait -n && wait -n
+    wait -n
+    wait -n
     cp target/web/wasm32-unknown-unknown/release/t3_tinyasr.wasm "$out/tinyasr.wasm"
     # About 1.5 times as fast, where the browser has relaxed SIMD.
     cp target/web-relaxed/wasm32-unknown-unknown/release/t3_tinyasr.wasm "$out/tinyasr-relaxed.wasm"

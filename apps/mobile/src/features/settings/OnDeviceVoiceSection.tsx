@@ -58,7 +58,7 @@ export function OnDeviceVoiceSection(props: {
           if (state !== "ready") void tinyAsr.download();
         }}
       />
-      {!enabled && state !== "ready" ? null : state === "downloading" ? (
+      {state === "downloading" ? (
         <ListActionRow
           icon="xmark"
           label={gt`Cancel download`}
@@ -72,7 +72,7 @@ export function OnDeviceVoiceSection(props: {
           description={gt`Ready`}
           onPress={() => void tinyAsr.remove()}
         />
-      ) : (
+      ) : !enabled ? null : (
         <ListActionRow
           icon="arrow.down.circle"
           label={gt`Download model`}

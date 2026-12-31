@@ -20,7 +20,7 @@ const LID_SHA256: &str = "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48
 const RATE: usize = tinyasr::SAMPLE_RATE as usize;
 /// Speech that tells the language: detection was right in 59 of 60 English and Spanish FLEURS clips at this length.
 const LANGUAGE_AFTER: usize = RATE * 3;
-/// How often a recording that is still waiting for speech looks for it.
+/// How often a recording that is still waiting for speech looks for it, less often as it grows: each look reads all of it.
 const LISTEN_EVERY: usize = RATE;
 
 pub struct Engine {
@@ -132,7 +132,8 @@ impl<'e> Recording<'e> {
 
     pub fn push(&mut self, audio: &[f32]) -> Result<(), String> {
         self.heard.extend_from_slice(audio);
-        if self.pass.is_none() && self.heard.len() >= self.listened + LISTEN_EVERY {
+        let wait = LISTEN_EVERY.max(self.listened / 4);
+        if self.pass.is_none() && self.heard.len() >= self.listened + wait {
             let speech = self
                 .engine
                 .lid

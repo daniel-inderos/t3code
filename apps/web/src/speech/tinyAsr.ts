@@ -54,22 +54,28 @@ function setModel(next: TinyAsrModel) {
 /** Reads the storage again, which another tab or the browser itself may have changed. */
 export async function isTinyAsrInstalled(): Promise<boolean> {
   if (model.state === "downloading") return false;
-  const files = await Promise.all(TINY_ASR_FILES.map(({ url }) => caches.match(url)));
-  const installed = files.every(Boolean);
-  if (readTinyAsrModel().state !== "downloading" && (installed || model.state !== "failed"))
-    setModel({ state: installed ? "ready" : "missing", downloaded: 0 });
-  return installed;
+  const state = await Promise.all(TINY_ASR_FILES.map(({ url }) => caches.match(url))).then(
+    (files) => (files.every(Boolean) ? "ready" : "missing"),
+    // The browser blocks this site's storage.
+    () => "failed" as const,
+  );
+  if (readTinyAsrModel().state !== "downloading" && (state === "ready" || model.state !== "failed"))
+    setModel({ state, downloaded: 0 });
+  return state === "ready";
 }
 
 export const readTinyAsrModel = () => model;
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  if (model.state === "unknown" && supportsTinyAsr()) void isTinyAsrInstalled().catch(() => {});
+  if (model.state === "unknown" && supportsTinyAsr()) void isTinyAsrInstalled();
   return () => void listeners.delete(listener);
 }
 
-export const useTinyAsrModel = () => useSyncExternalStore(subscribe, readTinyAsrModel);
+const subscribeToNothing = () => () => {};
+
+export const useTinyAsrModel = (enabled = true) =>
+  useSyncExternalStore(enabled ? subscribe : subscribeToNothing, readTinyAsrModel);
 
 let download: { readonly abort: AbortController; readonly done: Promise<boolean> } | undefined;
 
@@ -80,6 +86,7 @@ export function downloadTinyAsr(): Promise<boolean> {
   const done = fetchModel(abort.signal)
     .then(prewarmTinyAsr)
     .then(() => {
+      abort.signal.throwIfAborted();
       setModel({ state: "ready", downloaded: 0 });
       return true;
     })
@@ -138,7 +145,7 @@ async function fetchModel(signal: AbortSignal) {
 let loaded:
   | {
       readonly worker: Worker;
-      readonly ready: Promise<void>;
+      readonly ready: PromiseWithResolvers<void>;
       /** Settled with the transcript. */
       readonly recordings: Map<number, PromiseWithResolvers<string>>;
       unload?: ReturnType<typeof setTimeout> | undefined;
@@ -148,10 +155,11 @@ let nextId = 0;
 
 function unloadWorker(cause = new Error("TinyASR was unloaded.")) {
   if (!loaded) return;
-  const { worker, recordings, unload } = loaded;
+  const { worker, ready, recordings, unload } = loaded;
   loaded = undefined;
   clearTimeout(unload);
   worker.terminate();
+  ready.reject(cause);
   for (const recording of recordings.values()) recording.reject(cause);
 }
 
@@ -162,13 +170,12 @@ function startWorker() {
   ready.promise.catch(() => {});
   const started = {
     worker,
-    ready: ready.promise,
+    ready,
     recordings: new Map<number, PromiseWithResolvers<string>>(),
   };
   loaded = started;
   // After an error the engine's memory cannot be trusted, so the next recording gets a new one.
   const fail = (error: Error) => {
-    ready.reject(error);
     if (loaded === started) unloadWorker(error);
   };
   worker.addEventListener("error", (event) => fail(new Error(event.message)));
@@ -205,7 +212,7 @@ const post = (worker: Worker, request: TinyAsrRequest) => worker.postMessage(req
 export function prewarmTinyAsr(): Promise<void> {
   const current = startWorker();
   scheduleUnload();
-  return current.ready;
+  return current.ready.promise;
 }
 
 function scheduleUnload() {

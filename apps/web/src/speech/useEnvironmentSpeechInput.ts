@@ -256,7 +256,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const prepared = destination.prepared;
   const onDevice = destination.onDevice === true;
   const tinyAsr = onDevice && destination.device === "tinyasr";
-  const tinyAsrModel = useTinyAsrModel();
+  const tinyAsrModel = useTinyAsrModel(tinyAsr);
   const grantId = destination.grantId;
   const cloudProvider = destination.cloudProvider;
   const cloudModel = destination.cloudModel;

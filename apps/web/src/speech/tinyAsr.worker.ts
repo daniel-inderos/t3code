@@ -26,6 +26,7 @@ const reply = (message: TinyAsrReply) => self.postMessage(message);
 function lend<T>(inputs: readonly (Uint8Array | Float32Array)[], use: (...at: number[]) => T): T {
   const lent = inputs.map((input) => {
     const at = wasm.t3_tinyasr_alloc(input.byteLength);
+    if (!at) throw new Error("TinyASR ran out of memory.");
     new Uint8Array(wasm.memory.buffer, at, input.byteLength).set(
       new Uint8Array(input.buffer, input.byteOffset, input.byteLength),
     );
@@ -66,6 +67,8 @@ async function load(wasmUrl: string, urls: readonly string[]) {
 
 async function handle(request: TinyAsrRequest) {
   if (request.type === "load") return load(request.wasmUrl, request.files);
+  // Loading failed and said so already.
+  if (!engine) return;
   const { id } = request;
   if (request.type === "start") {
     const recording = lend([list(request.languages), list(request.phrases)], (languages, phrases) =>

@@ -43,7 +43,10 @@ final class TinyAsr: @unchecked Sendable {
 
   /// Files that arrived before a failure are kept for the next attempt.
   func download(_ urls: [String]) async throws {
-    lock.withLock { finishedBytes = 0 }
+    lock.withLock {
+      task = nil
+      finishedBytes = 0
+    }
     var folder = directory
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var values = URLResourceValues()

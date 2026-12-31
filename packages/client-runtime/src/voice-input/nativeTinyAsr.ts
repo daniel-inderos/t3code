@@ -53,6 +53,8 @@ export function createNativeTinyAsr(native: () => NativeTinyAsr | null) {
     );
     try {
       await module.downloadTinyAsr(urls);
+      // Cancelled between two files or while the model loaded.
+      if (cancelled) throw new Error("The download was cancelled.");
       setModel({ state: "ready", downloaded: 0 });
     } catch (error) {
       if (!cancelled) console.warn("TinyASR download failed", error);
@@ -111,7 +113,7 @@ export function createNativeTinyAsr(native: () => NativeTinyAsr | null) {
     download: (): Promise<void> => {
       const module = native();
       if (!module) return Promise.resolve();
-      cancelled = false;
+      if (!downloading) cancelled = false;
       return (downloading ??= runDownload(module).finally(() => (downloading = undefined)));
     },
     cancelDownload: () => {

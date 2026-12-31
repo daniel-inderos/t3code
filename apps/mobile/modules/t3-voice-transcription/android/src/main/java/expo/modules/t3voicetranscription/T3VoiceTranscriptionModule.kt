@@ -1,6 +1,7 @@
 package expo.modules.t3voicetranscription
 
 import android.content.res.Resources
+import android.net.Uri
 import android.os.Build
 import com.t3tools.tinyasr.TinyAsr
 import expo.modules.kotlin.Promise
@@ -8,6 +9,7 @@ import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.modules.ModuleDefinitionBuilder
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -118,7 +120,7 @@ class T3VoiceTranscriptionModule : Module() {
     AsyncFunction("decodeRecording").Coroutine { uri: String ->
       val context = requireNotNull(appContext.reactContext)
       withContext(Dispatchers.IO) {
-        require(android.net.Uri.parse(uri).scheme == "file") { "Expected a local recording." }
+        require(Uri.parse(uri).scheme == "file") { "Expected a local recording." }
         withRecordedPcm(context, uri) { pcm -> pcm.readBytes() }
       }
     }
@@ -145,9 +147,13 @@ class T3VoiceTranscriptionModule : Module() {
         languages: String
       ->
       withContext(Dispatchers.IO) {
-        withRecordedPcm(context(), uri) { pcm ->
-          TinyAsr.transcribe(context(), pcm.readBytes(), urls, languages)
+        // The live recorder's file already is PCM; expo-audio's is encoded.
+        val pcm = if (recorders.values.any { it.uri == uri }) {
+          File(requireNotNull(Uri.parse(uri).path)).readBytes()
+        } else {
+          withRecordedPcm(context(), uri) { it.readBytes() }
         }
+        TinyAsr.transcribe(context(), pcm, urls, languages)
       }
     }
   }

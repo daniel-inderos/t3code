@@ -22,6 +22,11 @@ module.exports = {
       filePath: "../../native/apple-speech/AppleSpeechEngine.swift",
       reasons: ["appleSpeech"],
     },
+    ...["swift", "kt"].map((language) => ({
+      type: "file",
+      filePath: `../../native/tinyasr/TinyAsr.${language}`,
+      reasons: ["tinyAsr"],
+    })),
     // Read by withAndroidBaselineProfile at prebuild, so Expo doesn't see it as a plugin source.
     {
       type: "file",
