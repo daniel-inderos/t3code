@@ -15,6 +15,9 @@ import {
   unloadEnvironmentSpeechModel,
   updateEnvironmentSpeechAcceleration,
   updateEnvironmentSpeechModelUnloadTimeout,
+  TINY_ASR_LABEL,
+  TINY_ASR_LANGUAGES,
+  TINY_ASR_SIZE,
 } from "@t3tools/client-runtime/voice-input";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { AuthFilesystemReadScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
@@ -64,6 +67,14 @@ import { msg, T, useGT, useLocale, useMessages, Var, plural, part, type Msg } fr
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { supportsAppleSpeechLocale, useAppleSpeechLocales } from "../../speech/appleSpeech";
+import {
+  cancelTinyAsrDownload,
+  downloadTinyAsr,
+  isTinyAsrInstalled,
+  removeTinyAsr,
+  supportsTinyAsr,
+  useTinyAsrModel,
+} from "../../speech/tinyAsr";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import {
@@ -152,6 +163,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 const OFF = "off";
 const UNSET = "unset";
 const DEVICE = "device";
+const TINY_ASR = "tinyasr";
 const SHORTCUT_MODES: Record<VoiceShortcutMode, { label: string | Msg; hint: string }> = {
   auto: {
     label: msg({ context: "dictation shortcut mode" })`Auto`,
@@ -893,6 +905,32 @@ function SpeechModelMemoryRow({
   );
 }
 
+function SpeechStreamingRow({ supported }: { supported: boolean }) {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const { speechStreaming } = useClientSettings();
+  return (
+    <SettingsRow
+      {...setting("speech-streaming")}
+      title={gt`Streaming transcription`}
+      devicePreference
+      description={
+        supported
+          ? gt`Transcribe while recording. Either way, the draft updates after you stop. Turn off to transcribe after stopping, which may help when transcription falls behind.`
+          : gt`This model doesn’t support native streaming.`
+      }
+      control={
+        <Switch
+          aria-label={gt`Streaming transcription`}
+          disabled={!supported}
+          checked={speechStreaming}
+          onCheckedChange={(checked) => void updateClientSettings({ speechStreaming: checked })}
+        />
+      }
+    />
+  );
+}
+
 /** Engine controls for the environment that runs the local model. */
 function SpeechEngineRows({
   prepared,
@@ -904,30 +942,12 @@ function SpeechEngineRows({
   const messages = useMessages();
   const setting = useSearchableSetting();
   const gt = useGT();
-  const settings = useClientSettings();
   const { run, controlsDisabled, status } = catalog;
   if (!status?.supported) return null;
   const supported = status;
   return (
     <>
-      <SettingsRow
-        {...setting("speech-streaming")}
-        title={gt`Streaming transcription`}
-        devicePreference
-        description={
-          supported.supportsStreaming
-            ? gt`Transcribe while recording. Either way, the draft updates after you stop. Turn off to transcribe after stopping, which may help when transcription falls behind.`
-            : gt`This model doesn’t support native streaming.`
-        }
-        control={
-          <Switch
-            aria-label={gt`Streaming transcription`}
-            disabled={!supported.supportsStreaming}
-            checked={settings.speechStreaming}
-            onCheckedChange={(checked) => void updateClientSettings({ speechStreaming: checked })}
-          />
-        }
-      />
+      <SpeechStreamingRow supported={supported.supportsStreaming} />
       <SettingsRow
         {...setting("speech-hardware")}
         title={gt`Hardware`}
@@ -1008,6 +1028,55 @@ function SpeechEngineRows({
         <SpeechModelMemoryRow prepared={prepared} catalog={catalog} />
       )}
     </>
+  );
+}
+
+/** The model this browser or desktop app downloads for itself. */
+function TinyAsrModelRow() {
+  const formatSize = useSpeechModelSizeFormatter();
+  const gt = useGT();
+  const { state, downloaded } = useTinyAsrModel();
+  return (
+    <SettingsRow
+      title={gt({ context: "speech-to-text model setting" })`Model`}
+      devicePreference
+      description={
+        <span aria-live="polite">
+          {TINY_ASR_LABEL} · {formatSize(TINY_ASR_SIZE)}
+          {state === "unknown" ? null : " · "}
+          {state === "unknown"
+            ? null
+            : state === "ready"
+              ? gt`Ready`
+              : state === "downloading"
+                ? gt`${{ percent: speechModelDownloadPercent(downloaded, TINY_ASR_SIZE) }}% downloaded`
+                : state === "failed"
+                  ? gt`Could not download. Check your connection and free storage.`
+                  : gt`Not downloaded`}
+        </span>
+      }
+      control={
+        state === "downloading" ? (
+          <Button size="sm" variant="outline" onClick={cancelTinyAsrDownload}>
+            <T>Cancel download</T>
+          </Button>
+        ) : state === "ready" ? (
+          <Button size="sm" variant="outline" onClick={() => void removeTinyAsr()}>
+            <T>Remove</T>
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={state === "unknown"}
+            onClick={() => void downloadTinyAsr()}
+          >
+            <DownloadIcon />
+            <T>Download</T>
+          </Button>
+        )
+      }
+    />
   );
 }
 
@@ -1457,6 +1526,8 @@ export function VoiceSettingsPanel() {
       ? [...appleSpeechLocales, settings.speechLanguage]
       : appleSpeechLocales;
   const appleSpeechAvailable = appleSpeechLocales.length > 0;
+  const tinyAsrAvailable = supportsTinyAsr();
+  const tinyAsrLabel = tinyAsrAvailable ? TINY_ASR_LABEL : gt`TinyASR (unavailable)`;
   const appleSpeechLabel = appleSpeechAvailable
     ? APPLE_SPEECH_LABEL
     : gt`Apple Speech (unavailable)`;
@@ -1526,7 +1597,9 @@ export function VoiceSettingsPanel() {
     }));
   const cloudChoices = cloudGroups.flatMap((group) => group.choices);
   const destinationValue = destination.device
-    ? DEVICE
+    ? destination.device === "apple"
+      ? DEVICE
+      : TINY_ASR
     : destination.cloudProvider
       ? JSON.stringify(["cloud", destination.environmentId, destination.cloudProvider])
       : destination.environmentId
@@ -1581,7 +1654,10 @@ export function VoiceSettingsPanel() {
             : "voice-transcription-destination",
         "speech-models": prepared ? undefined : "voice-transcription-destination",
         "speech-hardware": prepared && model ? undefined : "voice-transcription-destination",
-        "speech-streaming": prepared && model ? undefined : "voice-transcription-destination",
+        "speech-streaming":
+          (prepared && model) || destination.device === "tinyasr"
+            ? undefined
+            : "voice-transcription-destination",
         "transcription-test": !prepared
           ? "voice-transcription-destination"
           : !model || model.state === "missing-model"
@@ -1623,7 +1699,10 @@ export function VoiceSettingsPanel() {
                   const chosen = environmentChoices.find((choice) => choice.value === value);
                   if (value === OFF) chooseAudioDestination(null);
                   else if (value === DEVICE) chooseAudioDestination({ kind: "device" });
-                  else if (chosen)
+                  else if (value === TINY_ASR) {
+                    chooseAudioDestination({ kind: "tinyasr" });
+                    void isTinyAsrInstalled().then((installed) => installed || downloadTinyAsr());
+                  } else if (chosen)
                     chooseAudioDestination({
                       kind: "environment",
                       environmentId: chosen.environment.environmentId,
@@ -1649,7 +1728,11 @@ export function VoiceSettingsPanel() {
                       )}
                       <span className="truncate">
                         {destination.device ? (
-                          appleSpeechLabel
+                          destination.device === "apple" ? (
+                            appleSpeechLabel
+                          ) : (
+                            tinyAsrLabel
+                          )
                         ) : destination.cloudProvider ? (
                           <T>
                             <Var>{CLOUD_SPEECH_LABELS[destination.cloudProvider]}</Var>
@@ -1679,17 +1762,27 @@ export function VoiceSettingsPanel() {
                       <T>Off</T>
                     </span>
                   </SelectItem>
-                  {(appleSpeechAvailable || destination.device) && (
+                  {(appleSpeechAvailable || tinyAsrAvailable || destination.device) && (
                     <SelectGroup>
                       <SelectGroupLabel>
-                        <T>On this Mac</T>
+                        <T>On this device</T>
                       </SelectGroupLabel>
-                      <SelectItem value={DEVICE}>
-                        <span className="flex items-center gap-2">
-                          <LaptopIcon aria-hidden className="size-4" />
-                          {appleSpeechLabel}
-                        </span>
-                      </SelectItem>
+                      {(appleSpeechAvailable || destination.device === "apple") && (
+                        <SelectItem value={DEVICE}>
+                          <span className="flex items-center gap-2">
+                            <LaptopIcon aria-hidden className="size-4" />
+                            {appleSpeechLabel}
+                          </span>
+                        </SelectItem>
+                      )}
+                      {(tinyAsrAvailable || destination.device === "tinyasr") && (
+                        <SelectItem value={TINY_ASR}>
+                          <span className="flex items-center gap-2">
+                            <LaptopIcon aria-hidden className="size-4" />
+                            {tinyAsrLabel}
+                          </span>
+                        </SelectItem>
+                      )}
                     </SelectGroup>
                   )}
                   {environmentChoices.length > 0 && (
@@ -1790,6 +1883,7 @@ export function VoiceSettingsPanel() {
             }
           />
         )}
+        {destination.device === "tinyasr" && tinyAsrAvailable ? <TinyAsrModelRow /> : null}
         {prepared ? (
           <SpeechModelSummaryRow
             prepared={prepared}
@@ -1811,7 +1905,9 @@ export function VoiceSettingsPanel() {
             title={gt`Language`}
             description={
               destination.device
-                ? gt`Automatic uses your Mac’s language. The first use of a language downloads it.`
+                ? destination.device === "apple"
+                  ? gt`Automatic uses your Mac’s language. The first use of a language downloads it.`
+                  : gt`TinyASR detects which of its languages you speak, one per recording.`
                 : destination.cloudProvider
                   ? gt`The provider detects your language automatically.`
                   : model?.supportsLanguageDetection
@@ -1823,13 +1919,19 @@ export function VoiceSettingsPanel() {
             control={
               <SpeechLanguageSelect
                 automaticLabel={
-                  destination.device
+                  destination.device === "apple"
                     ? gt({ context: "automatic language detection" })`Auto`
                     : undefined
                 }
                 model={
                   destination.device
-                    ? { languages: appleSpeechLanguages, supportsLanguageDetection: true }
+                    ? {
+                        languages:
+                          destination.device === "apple"
+                            ? appleSpeechLanguages
+                            : TINY_ASR_LANGUAGES,
+                        supportsLanguageDetection: true,
+                      }
                     : destination.cloudProvider
                       ? cloudSpeechLanguages
                       : model
@@ -1975,7 +2077,7 @@ export function VoiceSettingsPanel() {
               devicePreference
               description={
                 destination.device
-                  ? gt`Apple Speech handles silence itself.`
+                  ? gt`${{ model: destination.label }} handles silence itself.`
                   : destination.cloudProvider === "openai"
                     ? gt`OpenAI handles silence itself.`
                     : gt`Skip silence and background noise before transcribing.`
@@ -1983,7 +2085,7 @@ export function VoiceSettingsPanel() {
               control={
                 <Switch
                   aria-label={gt`Silence filtering`}
-                  disabled={destination.device || destination.cloudProvider === "openai"}
+                  disabled={Boolean(destination.device) || destination.cloudProvider === "openai"}
                   checked={settings.speechSilenceFiltering}
                   onCheckedChange={(checked) =>
                     void updateClientSettings({ speechSilenceFiltering: checked })
@@ -1997,13 +2099,13 @@ export function VoiceSettingsPanel() {
               devicePreference
               description={
                 destination.device
-                  ? gt`Not available with Apple Speech.`
+                  ? gt`Not available with ${{ model: destination.label }}.`
                   : gt`Drop “um” and “uh” from transcripts.`
               }
               control={
                 <Switch
                   aria-label={gt`Remove filler words`}
-                  disabled={destination.device}
+                  disabled={Boolean(destination.device)}
                   checked={settings.speechRemoveFillerWords}
                   onCheckedChange={(checked) =>
                     void updateClientSettings({ speechRemoveFillerWords: checked })
@@ -2011,6 +2113,7 @@ export function VoiceSettingsPanel() {
                 />
               }
             />
+            {destination.device === "tinyasr" ? <SpeechStreamingRow supported /> : null}
             {prepared ? <SpeechEngineRows prepared={prepared} catalog={catalog} /> : null}
           </AdvancedGroup>
           {prepared && modelStatus ? (

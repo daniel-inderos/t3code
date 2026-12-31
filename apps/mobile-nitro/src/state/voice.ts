@@ -2,6 +2,7 @@ import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   cancelEnvironmentSpeechModelDownload,
+  createNativeTinyAsr,
   getCloudSpeechKeys,
   getCloudSpeechModels,
   getEnvironmentSpeechModels,
@@ -56,6 +57,9 @@ import { environmentSession, sessionHasScope } from "./server.ts";
 
 let nativeVoice: T3Voice | undefined;
 export const getNativeVoice = (): T3Voice => (nativeVoice ??= new T3Voice());
+
+/** The phone's own copy of the TinyASR speech model. */
+export const tinyAsr = createNativeTinyAsr(getNativeVoice);
 
 const storedGrant = Atom.make(Effect.promise(readVoiceGrant)).pipe(
   Atom.keepAlive,

@@ -66,6 +66,8 @@ const mocks = vi.hoisted(() => ({
   committed: vi.fn(),
   draft: "",
   appleSpeech: false,
+  tinyAsrState: "ready" as "ready" | "missing",
+  tinyAsrDownloads: 0,
   storedDraft: "" as string | null,
   renders: 0,
   onLevel: undefined as ((level: number) => void) | undefined,
@@ -214,7 +216,26 @@ vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => ({
 vi.mock("./appleSpeech", () => ({
   useAppleSpeechLocales: () => (mocks.appleSpeech ? ["en-US"] : []),
 }));
+vi.mock("./tinyAsr", () => {
+  const readTinyAsrModel = () => ({ state: mocks.tinyAsrState, downloaded: 0 });
+  return {
+    supportsTinyAsr: () => true,
+    readTinyAsrModel,
+    useTinyAsrModel: readTinyAsrModel,
+    isTinyAsrInstalled: async () => mocks.tinyAsrState === "ready",
+    prewarmTinyAsr: async () => {},
+    cancelTinyAsrDownload: () => {},
+    downloadTinyAsr: async () => {
+      mocks.tinyAsrDownloads++;
+      mocks.tinyAsrState = "ready";
+      return true;
+    },
+  };
+});
 vi.mock("./browserVoiceInput", () => ({
+  createTinyAsrVoiceInputPlatform: (
+    input: Omit<Parameters<typeof createBrowserVoiceInputPlatform>[0], "prepared">,
+  ) => mockPlatform("tinyasr", input),
   createAppleSpeechVoiceInputPlatform: (
     input: Omit<Parameters<typeof createBrowserVoiceInputPlatform>[0], "prepared">,
   ) => mockPlatform("apple-speech", input),
@@ -681,6 +702,24 @@ it("revokes across windows even before the storage event and survives stale pref
   } finally {
     other.remove();
   }
+});
+
+it("downloads TinyASR on the first press, then transcribes without any environment", async () => {
+  setup();
+  mocks.tinyAsrState = "missing";
+  mocks.tinyAsrDownloads = 0;
+  chooseAudioDestination({ kind: "tinyasr" });
+  await using _screen = await render(<Probe />);
+  await act(() => mocks.voice.start());
+  expect(mocks.tinyAsrDownloads).toBe(1);
+  expect(mocks.microphoneRequests).toEqual([]);
+
+  await act(() => mocks.voice.start());
+  expect(mocks.voice.state.phase).toBe("recording");
+  await act(() => mocks.voice.stop());
+  expect(new Set([...mocks.platforms, ...mocks.transcribeCalls])).toEqual(new Set(["tinyasr"]));
+  expect(mocks.statusRequests).toEqual([]);
+  expect(mocks.committed).toHaveBeenCalledExactlyOnceWith("dictated", expect.anything());
 });
 
 it("sends audio to OpenRouter only under a device grant naming the exact model", async () => {

@@ -8,6 +8,8 @@ import {
   prewarmEnvironmentSpeech,
   selectEnvironmentSpeechModel,
   speechModelDownloadErrorDetail,
+  TINY_ASR_LABEL,
+  TINY_ASR_SIZE,
   VoiceTranscriptionError,
   voiceDestinationDisconnected,
   voiceInputBlocksSubmission,
@@ -50,6 +52,15 @@ import { useAppleSpeechLocales } from "./appleSpeech";
 import { preferredSpeechLanguages } from "./preferredSpeechLanguages";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 import {
+  cancelTinyAsrDownload,
+  downloadTinyAsr,
+  isTinyAsrInstalled,
+  prewarmTinyAsr,
+  readTinyAsrModel,
+  supportsTinyAsr,
+  useTinyAsrModel,
+} from "./tinyAsr";
+import {
   bindAudioGrant,
   chooseAudioDestination,
   useAudioChoice,
@@ -62,6 +73,7 @@ import {
   useVoiceInputSessionActivity,
   useVoiceInputSessionSnapshot,
   type VoiceInputSessionActivity,
+  type OnDeviceSpeech,
   type VoiceInputTarget,
 } from "./voiceInputSession";
 
@@ -159,9 +171,9 @@ type HookInput = {
 
 /**
  * Dictation audio leaves this device only for the environment the person chose, and the
- * recording is abandoned the moment that choice changes or its connection drops. Apple Speech
- * ("device") and `localDefaultEnvironmentId`, the environment on this same machine, keep audio
- * on the device; the latter becomes a grant only on a mic press.
+ * recording is abandoned the moment that choice changes or its connection drops. Apple Speech and
+ * TinyASR (`device`) and `localDefaultEnvironmentId`, the environment on this same machine, keep
+ * audio on the device; the latter becomes a grant only on a mic press.
  */
 export function useVoiceTranscriptionDestination() {
   const gt = useGT();
@@ -169,11 +181,10 @@ export function useVoiceTranscriptionDestination() {
   const choice = useAudioChoice();
   const grant = choice === "off" ? null : choice;
   const appleSpeechAvailable = useAppleSpeechLocales().length > 0;
-  const device = hydrated && grant?.destination.kind === "device";
-  const environmentId =
-    hydrated && grant && grant.destination.kind !== "device"
-      ? grant.destination.environmentId
-      : null;
+  const chosen = hydrated ? grant?.destination : undefined;
+  const device: OnDeviceSpeech | null =
+    chosen?.kind === "device" ? "apple" : chosen?.kind === "tinyasr" ? "tinyasr" : null;
+  const environmentId = chosen && "environmentId" in chosen ? chosen.environmentId : null;
   const environmentPresentationAtom =
     environmentId === null
       ? NULL_PRESENTATION_ATOM
@@ -215,12 +226,16 @@ export function useVoiceTranscriptionDestination() {
     // The chosen environment runs on this machine.
     ...(clientHost ? { clientHost: true } : {}),
     environmentId,
-    ...(device ? { device: true, onDevice: appleSpeechAvailable } : {}),
+    ...(device
+      ? { device, onDevice: device === "apple" ? appleSpeechAvailable : supportsTinyAsr() }
+      : {}),
     ...(provider ? { cloudProvider: provider } : {}),
     ...(model ? { cloudModel: model } : {}),
     grantId: grant?.id ?? null,
     label: device
-      ? APPLE_SPEECH_LABEL
+      ? device === "apple"
+        ? APPLE_SPEECH_LABEL
+        : TINY_ASR_LABEL
       : provider && environmentLabel !== null
         ? gt`${{ provider: CLOUD_SPEECH_LABELS[provider] }} via ${{ environment: environmentLabel }}`
         : environmentLabel,
@@ -240,6 +255,8 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const destination = useVoiceTranscriptionDestination();
   const prepared = destination.prepared;
   const onDevice = destination.onDevice === true;
+  const tinyAsr = onDevice && destination.device === "tinyasr";
+  const tinyAsrModel = useTinyAsrModel();
   const grantId = destination.grantId;
   const cloudProvider = destination.cloudProvider;
   const cloudModel = destination.cloudModel;
@@ -275,6 +292,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const { session, destinationSession } = useRetainedVoiceInputSession({
     prepared,
     grantId,
+    device: destination.device,
     onDevice,
     cloudProvider,
     cloudModel,
@@ -554,7 +572,26 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     }
   });
 
+  // The same first use as an environment's model, except that this device downloads it.
+  const downloadOnDevice = async () => {
+    if (readTinyAsrModel().state !== "downloading" && !latestRef.current.input.inlineSetup)
+      toastManager.add({ type: "info", title: m(msg("Downloading the speech model…")) });
+    if (await downloadTinyAsr())
+      toastManager.add({
+        type: "success",
+        title: m(msg("Voice input is ready")),
+        description: m(msg("Press the microphone to start dictating.")),
+      });
+    else if (readTinyAsrModel().state === "failed")
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not download the speech model")),
+        description: m(msg("Check your connection and free storage, then try again.")),
+      });
+  };
+
   const cancelSetupDownload = useStableCallback(async () => {
+    if (tinyAsr) return cancelTinyAsrDownload();
     if (!prepared || !setupModelId) return;
     startRequestRef.current += 1;
     setSetup((current) => ({ ...current, open: false, inline: false, downloading: false }));
@@ -681,6 +718,11 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     const request = ++startRequestRef.current;
     const owner = latestRef.current.input.ownerKey;
     if (onDevice || cloudProvider) {
+      if (tinyAsr) {
+        const installed = await isTinyAsrInstalled();
+        if (request !== startRequestRef.current) return;
+        if (!installed) return downloadOnDevice();
+      }
       await destinationSession.start(createTarget());
       return;
     }
@@ -812,7 +854,9 @@ export function useEnvironmentSpeechInput(input: HookInput) {
             total: setup.model?.size ?? 0,
           },
         }
-      : {}),
+      : tinyAsr && input.inlineSetup && tinyAsrModel.state === "downloading"
+        ? { download: { downloaded: tinyAsrModel.downloaded, total: TINY_ASR_SIZE } }
+        : {}),
     state,
     preview: state.phase === "recording" || state.phase === "transcribing" ? preview : null,
     level,
@@ -826,6 +870,8 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     start,
     rawAudio,
     prewarm: useStableCallback(() => {
+      if (tinyAsr && !rawAudio && tinyAsrModel.state === "ready")
+        return void prewarmTinyAsr().catch(() => {});
       if (rawAudio || !grantId || !prepared || cloudProvider || onDevice || state.phase !== "idle")
         return;
       // A cached missing-model status can predate a model selection; the environment decides.

@@ -18,6 +18,7 @@ import {
   preferredMicrophoneInput,
   rememberMicrophones,
 } from "../../lib/microphonePriority";
+import { tinyAsr } from "../../native/tinyAsr";
 import { getLocalVoiceTranscriber } from "../../native/voiceTranscription";
 import { createVoiceRecorder } from "../../native/voiceRecorder";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -84,6 +85,25 @@ export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   },
 }).pipe(Atom.keepAlive);
 
+export const tinyAsrEnabledAtom = Atom.make((get) => {
+  const preferences = get(mobilePreferencesAtom);
+  return AsyncResult.isSuccess(preferences) && preferences.value.tinyAsrEnabled === true;
+}).pipe(Atom.withLabel("mobile:voice-input:tiny-asr-enabled"));
+
+export const tinyAsrModelAtom = Atom.make((get) => {
+  get.addFinalizer(tinyAsr.subscribe(() => get.setSelf(tinyAsr.getSnapshot())));
+  return tinyAsr.getSnapshot();
+}).pipe(Atom.withLabel("mobile:voice-input:tiny-asr-model"));
+
+/** Transcribes recordings that stay on this device. */
+const deviceTranscriberAtom = Atom.make((get) => {
+  if (get(tinyAsrEnabledAtom) && get(tinyAsrModelAtom).state === "ready") {
+    return tinyAsr.transcriber;
+  }
+  const transcriber = get(localVoiceTranscriberAtom);
+  return transcriber === "checking" ? null : transcriber;
+}).pipe(Atom.withLabel("mobile:voice-input:device-transcriber"));
+
 export const rawAudioChoiceAtom = Atom.make((get) => {
   const preferences = get(mobilePreferencesAtom);
   return AsyncResult.isSuccess(preferences) && preferences.value.dictationEnabled !== false
@@ -117,8 +137,7 @@ export const voiceInputAvailableAtom = Atom.make((get) => {
   if (getNativeShowcaseScene() !== null) return true;
   const route = get(voiceRouteAtom);
   if (route) return route.transcriber !== null;
-  const transcriber = get(localVoiceTranscriberAtom);
-  return transcriber !== null && transcriber !== "checking";
+  return get(deviceTranscriberAtom) !== null;
 });
 
 /**
@@ -176,9 +195,7 @@ export const voiceInputAtom = Atom.make((get) => {
       rawAudio ? registry.get(rawAudioChoiceAtom) === true : registry.get(voiceInputAvailableAtom),
     getTranscriber: () => {
       const route = registry.get(voiceRouteAtom);
-      if (route) return route.transcriber;
-      const transcriber = registry.get(localVoiceTranscriberAtom);
-      return transcriber === "checking" ? null : transcriber;
+      return route ? route.transcriber : registry.get(deviceTranscriberAtom);
     },
     requestPermission: permission.requestPermission,
     configureRecording: async () => {

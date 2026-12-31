@@ -30,6 +30,7 @@ import androidx.core.content.ContextCompat
 import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.renderer.AndroidHost
+import com.t3tools.tinyasr.TinyAsr
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -265,6 +266,35 @@ class HybridT3Voice : HybridT3VoiceSpec() {
     val bytes = file.readBytes()
     if (bytes.isEmpty()) throw IllegalStateException("Recording is empty")
     ArrayBuffer.copy(ByteBuffer.wrap(bytes))
+  }
+
+  override fun isTinyAsrSupported(): Boolean = TinyAsr.isSupported
+
+  override fun isTinyAsrInstalled(urls: Array<String>): Boolean =
+    TinyAsr.isInstalled(AndroidHost.context, urls.toList())
+
+  override fun downloadTinyAsr(urls: Array<String>): Promise<Unit> = Promise.parallel {
+    TinyAsr.download(AndroidHost.context, urls.toList())
+  }
+
+  override fun tinyAsrDownloadedBytes(): Double = TinyAsr.downloadedBytes.toDouble()
+
+  override fun cancelTinyAsrDownload() = TinyAsr.cancelDownload()
+
+  override fun removeTinyAsr(): Promise<Unit> = Promise.parallel {
+    TinyAsr.remove(AndroidHost.context)
+  }
+
+  override fun loadTinyAsr(urls: Array<String>): Promise<Unit> = Promise.parallel {
+    TinyAsr.load(AndroidHost.context, urls.toList())
+  }
+
+  override fun transcribeWithTinyAsr(
+    path: String,
+    urls: Array<String>,
+    languages: String,
+  ): Promise<String> = Promise.parallel {
+    TinyAsr.transcribe(AndroidHost.context, File(path).readBytes(), urls.toList(), languages)
   }
 
   override fun isAppleSpeechAvailable(): Boolean {

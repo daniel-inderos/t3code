@@ -51,6 +51,15 @@ export {
 } from "./destination.ts";
 export { openSpeechStream } from "./stream.ts";
 export {
+  TINY_ASR_FILES,
+  TINY_ASR_LABEL,
+  TINY_ASR_LANGUAGES,
+  TINY_ASR_SIZE,
+  tinyAsrLanguages,
+  type TinyAsrModel,
+} from "./tinyAsr.ts";
+export { createNativeTinyAsr, type NativeTinyAsr } from "./nativeTinyAsr.ts";
+export {
   VoiceTranscriptionError,
   throwIfVoiceTranscriptionAborted,
   type PreparedVoiceTranscription,

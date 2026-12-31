@@ -5,6 +5,7 @@ import {
 } from "@t3tools/shared/speech";
 import {
   requireCloudSpeechKey,
+  tinyAsrLanguages,
   transcribeCloudPcm,
   getEnvironmentSpeechStatus,
   getEnvironmentSpeechStreamUrl,
@@ -28,6 +29,7 @@ import * as Schema from "effect/Schema";
 import { readAppleSpeechLocales, resolveAppleSpeechLocale } from "./appleSpeech";
 import { createBrowserPcmCapture } from "./browserPcmCapture";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
+import { prewarmTinyAsr, startTinyAsr } from "./tinyAsr";
 import { msg } from "gt-react";
 import { messageFromError, translatableMessage } from "@t3tools/client-runtime/errors";
 
@@ -231,6 +233,55 @@ export function createAppleSpeechVoiceInputPlatform(input: {
         if (!result.ok) throw new Error("Apple Speech could not transcribe.");
         return result.value;
       },
+    };
+  });
+}
+
+/** Transcribes in this browser with the downloaded TinyASR model; audio never leaves it. */
+export function createTinyAsrVoiceInputPlatform(input: {
+  readonly hasAudioConsent: () => boolean;
+  readonly getTranscriptionOptions: () => SpeechTranscriptionOptions;
+  readonly getStreamingEnabled: () => boolean;
+  readonly getMicrophoneId: () => string | Promise<string>;
+  readonly onLevel: (level: number) => void;
+  readonly onError: (failure: VoiceInputFailure) => void;
+}) {
+  return createBrowserPcmCapture(input, async ({ signal }, canStream) => {
+    const { speechLanguage, speechCustomWords, speechHints } = input.getTranscriptionOptions();
+    const languages = tinyAsrLanguages(speechLanguage);
+    const phrases = [...speechCustomWords.map(({ term }) => term), ...(speechHints ?? [])];
+    const streaming = input.getStreamingEnabled();
+    const finish = (recording: ReturnType<typeof startTinyAsr>) => {
+      if (!input.hasAudioConsent())
+        throw new VoiceTranscriptionError({
+          code: "cancelled",
+          ...translatableMessage(msg("Voice transcription was cancelled.")),
+        });
+      return recording.finish();
+    };
+    await prewarmTinyAsr();
+    throwIfVoiceTranscriptionAborted(signal);
+    const live =
+      streaming && canStream()
+        ? startTinyAsr({
+            languages,
+            phrases,
+            signal,
+            onError: () =>
+              input.onError(translatableMessage(msg("Voice transcription failed. Try again."))),
+          })
+        : undefined;
+    return {
+      locale: languages.length === 1 ? languages[0]! : "auto",
+      transcribe: async (uri, options) => {
+        const response = await fetch(uri, { signal: options.signal });
+        const pcm = new Float32Array(await response.arrayBuffer());
+        throwIfVoiceTranscriptionAborted(options.signal);
+        const recording = startTinyAsr({ languages, phrases, signal: options.signal });
+        recording.feed(pcm);
+        return finish(recording);
+      },
+      ...(live && { streaming: { feed: live.feed, finish: async () => finish(live) } }),
     };
   });
 }

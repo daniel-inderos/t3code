@@ -34,6 +34,7 @@ jobs:
       rust: ${{ steps.detect.outputs.rust }}
       release_smoke: ${{ steps.detect.outputs.release_smoke }}
       ghostty: ${{ steps.detect.outputs.ghostty }}
+      tinyasr: ${{ steps.detect.outputs.tinyasr }}
       mobile_native: ${{ steps.detect.outputs.mobile_native }}
     steps:
       # Only the package manifests the script reads to build the dependency graph.
@@ -105,6 +106,37 @@ jobs:
 
       - name: Rebuild and compare
         run: bash .github/scripts/ghostty-binaries.sh "${{ matrix.target }}"
+
+  # Rebuilds TinyASR (on-device dictation) from its pinned source, only when its binaries change.
+  tinyasr:
+    name: TinyASR binaries (${{ matrix.target }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tinyasr != 'false' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: web
+            runner: ubuntu-24.04
+          - target: android
+            runner: ubuntu-24.04
+          - target: ios
+            runner: blacksmith-6vcpu-macos-27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /.github/scripts/tinyasr-binaries.sh
+            /native/tinyasr/
+            /apps/web/src/speech/vendor/
+            /apps/mobile/modules/t3-voice-transcription/
+          sparse-checkout-cone-mode: false
+
+      - name: Rebuild and compare
+        run: bash .github/scripts/tinyasr-binaries.sh "${{ matrix.target }}"
 
   # Lint and the desktop build each get a runner so they run side by side.
   # Lint always runs: it formats every file, docs included, and type checks
@@ -1040,6 +1072,7 @@ jobs:
         changes,
         fork_archives,
         ghostty,
+        tinyasr,
         lint,
         build,
         test,

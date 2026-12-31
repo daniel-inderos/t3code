@@ -62,4 +62,14 @@ export declare class T3Voice extends HybridObject {
   /** Installs the model for `locale` if needed; resolves the matched locale, or undefined when unsupported. */
   prepareAppleSpeech(locale: string): Promise<string | undefined>;
   transcribeWithAppleSpeech(path: string, locale: string): Promise<string>;
+
+  // Telegram's TinyASR. client-runtime's NativeTinyAsr describes these.
+  isTinyAsrSupported(): boolean;
+  isTinyAsrInstalled(urls: string[]): boolean;
+  downloadTinyAsr(urls: string[]): Promise<void>;
+  tinyAsrDownloadedBytes(): number;
+  cancelTinyAsrDownload(): void;
+  removeTinyAsr(): Promise<void>;
+  loadTinyAsr(urls: string[]): Promise<void>;
+  transcribeWithTinyAsr(path: string, urls: string[], languages: string): Promise<string>;
 }

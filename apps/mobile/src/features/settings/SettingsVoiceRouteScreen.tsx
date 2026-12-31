@@ -45,6 +45,8 @@ import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { tinyAsr } from "../../native/tinyAsr";
+import { OnDeviceVoiceSection } from "./OnDeviceVoiceSection";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
@@ -258,17 +260,16 @@ export function SettingsVoiceRouteScreen() {
   const insets = useSafeAreaInsets();
   const { permission, request: requestPermission } = useMicrophonePermission();
   const destination = grant?.destination;
+  const systemStatus =
+    transcriber === "checking"
+      ? gt`Checking…`
+      : transcriber === null
+        ? gt`Not available on this device`
+        : gt`Ready`;
   const status = !destination ? (
-    <VoiceStatusRow
-      label={gt`On-device transcription`}
-      description={
-        transcriber === "checking"
-          ? gt`Checking…`
-          : transcriber === null
-            ? gt`Not available on this device`
-            : gt`Ready`
-      }
-    />
+    tinyAsr.isSupported() ? null : (
+      <VoiceStatusRow label={gt`On-device transcription`} description={systemStatus} />
+    )
   ) : !hasEnvironmentVoiceCapture || !grantEnvironment ? null : destination.kind === "cloud" ? (
     <CloudVoiceStatus environment={grantEnvironment} active={destination} />
   ) : (
@@ -332,6 +333,13 @@ export function SettingsVoiceRouteScreen() {
             />
           ) : null}
         </SettingsSection>
+        {!destination && tinyAsr.isSupported() ? (
+          <OnDeviceVoiceSection
+            system={transcriber}
+            systemStatus={systemStatus}
+            unavailable={m(UNAVAILABLE_EXPLANATION)}
+          />
+        ) : null}
         {status ? (
           <SettingsSection
             footer={!grant && transcriber === null ? m(UNAVAILABLE_EXPLANATION) : undefined}

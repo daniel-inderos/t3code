@@ -35,6 +35,7 @@ import { chooseRecordingMicrophone } from "./browserMicrophones";
 import {
   createAppleSpeechVoiceInputPlatform,
   createBrowserVoiceInputPlatform,
+  createTinyAsrVoiceInputPlatform,
 } from "./browserVoiceInput";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 import {
@@ -101,12 +102,16 @@ export type VoiceInputSessionActivity = {
   readonly preview: SpeechStreamText | null;
 };
 
+/** What transcribes on this device: Apple Speech in the macOS desktop app, or TinyASR in this client. */
+export type OnDeviceSpeech = "apple" | "tinyasr";
+
 type SessionKey = {
-  /** Apple Speech and attachment-only sessions don't need an environment. */
+  /** On-device and attachment-only sessions don't need an environment. */
   readonly prepared: PreparedConnection | null;
   readonly grantId: string | null;
   readonly cloudProvider: CloudSpeechProvider | undefined;
   readonly cloudModel: CloudSpeechModelId | undefined;
+  readonly device: OnDeviceSpeech | undefined;
 };
 
 const SILENT_ACTIVITY: VoiceInputSessionActivity = { level: 0, levels: 0, preview: null };
@@ -226,7 +231,9 @@ export class VoiceInputSession {
             if (!this.disposed) this.publishActivity({ ...this.activity, preview });
           },
         })
-      : createAppleSpeechVoiceInputPlatform(platformInput);
+      : key.device === "tinyasr"
+        ? createTinyAsrVoiceInputPlatform(platformInput)
+        : createAppleSpeechVoiceInputPlatform(platformInput);
     const postProcess: NonNullable<VoiceInputControllerDependencies["postProcess"]> = (
       transcript,
       options,
@@ -498,7 +505,8 @@ function sameKey(session: VoiceInputSession, key: SessionKey): boolean {
     session.key.prepared === key.prepared &&
     session.key.grantId === key.grantId &&
     session.key.cloudProvider === key.cloudProvider &&
-    session.key.cloudModel === key.cloudModel
+    session.key.cloudModel === key.cloudModel &&
+    session.key.device === key.device
   );
 }
 
@@ -549,6 +557,8 @@ export function cancelRawRecordingMatching(matches: (ownerKey: string) => boolea
 export function useRetainedVoiceInputSession(input: {
   readonly prepared: PreparedConnection | null;
   readonly grantId: string | null;
+  readonly device?: OnDeviceSpeech | undefined;
+  /** Whether `device` can transcribe here. */
   readonly onDevice?: boolean | undefined;
   readonly cloudProvider?: CloudSpeechProvider | undefined;
   readonly cloudModel?: CloudSpeechModelId | undefined;
@@ -558,16 +568,17 @@ export function useRetainedVoiceInputSession(input: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retain raw capture independently of changes to the transcription destination
   useEffect(() => (recording ? retainVoiceInputSession(recording.key) : undefined), [recording]);
   const { cloudProvider, cloudModel } = input;
+  const device = input.onDevice ? input.device : undefined;
   const prepared = input.onDevice ? null : input.prepared;
   const grantId = input.onDevice || prepared ? input.grantId : null;
   const ready = grantId !== null || rawAudio === true;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains the shared recording session for this destination while mounted
   useEffect(() => {
     if (!ready || typeof navigator === "undefined") return;
-    return retainVoiceInputSession({ prepared, grantId, cloudProvider, cloudModel });
-  }, [ready, prepared, grantId, cloudProvider, cloudModel]);
+    return retainVoiceInputSession({ prepared, grantId, cloudProvider, cloudModel, device });
+  }, [ready, prepared, grantId, cloudProvider, cloudModel, device]);
   const destinationSession = useSyncExternalStore(subscribeRegistry, () =>
-    ready ? findSession({ prepared, grantId, cloudProvider, cloudModel }) : null,
+    ready ? findSession({ prepared, grantId, cloudProvider, cloudModel, device }) : null,
   );
   return { session: recording ?? destinationSession, destinationSession };
 }

@@ -28,6 +28,7 @@ const EXTRA_OWNERS = [
   [/^native\/kde-snap-shot\//, ["@t3tools/desktop"]],
   [/^native\/mac-modifier-pair\//, ["@t3tools/desktop"]],
   [/^native\/libghostty-vt\//, ["@t3tools/web", "@t3tools/mobile-nitro"]],
+  [/^native\/tinyasr\//, ["@t3tools/web", "@t3tools/mobile", "@t3tools/mobile-nitro"]],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
   [/^docs\/user\/t3-connect-troubleshooting\.md$/, ["t3"]],
   // apps/mobile-nitro imports/bundles/symlinks shared catalogs, assets, browser streams, and native sources from apps/mobile.
@@ -38,7 +39,10 @@ const EXTRA_OWNERS = [
     /^apps\/mobile\/src\/features\/(browser\/preview-stream|devices\/device-stream)\.browser\.ts$/,
     ["@t3tools/mobile-nitro"],
   ],
-  [/^apps\/mobile\/modules\/(t3-highlights|t3-terminal)\//, ["@t3tools/mobile-nitro"]],
+  [
+    /^apps\/mobile\/modules\/(t3-highlights|t3-terminal|t3-voice-transcription)\//,
+    ["@t3tools/mobile-nitro"],
+  ],
   [
     /^apps\/mobile\/modules\/t3-preview-tunnel\/ios\/T3SocksListener\.swift$/,
     ["@t3tools/mobile-nitro"],
@@ -94,6 +98,10 @@ const DESKTOP_LAUNCH = [
 // The vendored terminal library, and what builds it or checks it.
 const GHOSTTY =
   /^native\/libghostty-vt\/|^packages\/terminal-ghostty\/src\/vendor\/|^apps\/mobile\/modules\/t3-terminal\/(Vendor|scripts|android\/src\/main\/jniLibs)\/|^apps\/web\/scripts\/(build-libghostty-wasm\.sh|ghostty-write-pty\.zig)$|^\.github\/scripts\/ghostty-binaries\.sh$/;
+
+// The TinyASR binaries, and what builds them or checks them.
+const TINYASR =
+  /^native\/tinyasr\/|^apps\/web\/src\/speech\/vendor\/|^apps\/mobile\/modules\/t3-voice-transcription\/(ios\/Vendor|android\/src\/main\/jniLibs)\/|^\.github\/scripts\/tinyasr-binaries\.sh$/;
 
 const OWN_TEST_JOB = new Set(["t3", "@t3tools/web", "@t3tools/monorepo"]);
 // Packages whose `test` task lives in vite.config.ts (for Vite+ caching) rather than package.json scripts.
@@ -259,6 +267,7 @@ function decide(files, packages, full) {
       rust: everything || rust,
       release_smoke: scriptsChanged,
       ghostty: files === null || files.some((file) => GHOSTTY.test(file)),
+      tinyasr: files === null || files.some((file) => TINYASR.test(file)),
       mobile_native: files === null || files.some((file) => MOBILE_NATIVE.test(file)),
     },
   };

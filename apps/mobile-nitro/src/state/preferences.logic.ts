@@ -327,6 +327,8 @@ const Preferences = Schema.Struct({
   microphones: Schema.Array(MicrophoneEntrySchema),
   dictationEnabled: Schema.Boolean,
   rawAudioEnabled: Schema.NullOr(Schema.Boolean),
+  /** Dictation on this device uses the downloaded TinyASR instead of the system's speech service. */
+  tinyAsrEnabled: Schema.Boolean,
   /** Whether iOS Live Activities / Android ongoing agent activity updates are enabled. */
   liveActivitiesEnabled: Schema.Boolean,
   /** Push only approvals, questions and failures; finished turns stay quiet. */
@@ -400,6 +402,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   microphones: [],
   dictationEnabled: true,
   rawAudioEnabled: null,
+  tinyAsrEnabled: false,
   liveActivitiesEnabled: true,
   notificationsOnlyWhenNeeded: false,
   streamingHapticsEnabled: false,
@@ -672,6 +675,7 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.rawAudioEnabled === null || typeof record.rawAudioEnabled === "boolean"
         ? record.rawAudioEnabled
         : null,
+    tinyAsrEnabled: boolOr(record.tinyAsrEnabled, DEFAULT_PREFERENCES.tinyAsrEnabled),
     liveActivitiesEnabled: boolOr(
       record.liveActivitiesEnabled,
       DEFAULT_PREFERENCES.liveActivitiesEnabled,

@@ -134,6 +134,20 @@
       "sourceUrl": "https://github.com/ghostty-org/ghostty"
     },
     {
+      "bundles": ["android", "desktop", "ios", "mobile", "web"],
+      "license": "Apache-2.0",
+      "name": "TinyASR",
+      "sourceUrl": "https://github.com/dkaraush/tinyasr",
+      "generatedNotices": [
+        {
+          "licenseId": "Apache-2.0",
+          "preamble": [
+            "Telegram's on-device speech recognition. The model that dictation downloads is trained on YODAS v3 (CC BY 3.0) and comes with Silero VAD (MIT, Copyright (c) 2020-present Silero Team)."
+          ]
+        }
+      ]
+    },
+    {
       "bundles": ["assets", "web"],
       "license": "MIT",
       "name": "Symbols Nerd Font Mono",
