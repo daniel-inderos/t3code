@@ -14,6 +14,8 @@ let cxxSettings: [CXXSetting] = [
   .disableWarning("nullability-extension"),
 ]
 let swiftSources = ["ios", "\(generated)/apple/swift"]
+// apps/mobile's TinyASR, linked rather than copied. It has no x86_64 simulator slice.
+let tinyAsr = "Vendor/TinyAsr.xcframework"
 let bridgeSources = ["c++", "T3Voice-Swift-Cxx-Bridge.cpp", "T3VoiceAutolinking.cpp"]
 // Handwritten C++ in cpp/ is shared with Android and compiles with the generated shared C++.
 let userCxxSources = ["cpp"].filter(exists)
@@ -46,6 +48,7 @@ let package = Package(
     .package(path: "../nitro-core")
   ],
   targets: [
+    .binaryTarget(name: "TinyAsrC", path: tinyAsr),
     .target(
       name: "\(name)Cxx",
       dependencies: nitroDependencies,
@@ -63,7 +66,7 @@ let package = Package(
     ),
     .target(
       name: name,
-      dependencies: [.target(name: "\(name)AppleCxx")] + nitroDependencies,
+      dependencies: [.target(name: "\(name)AppleCxx"), .target(name: "TinyAsrC")] + nitroDependencies,
       path: ".",
       exclude: excludes(in: ".", keeping: swiftSources),
       sources: swiftSources,

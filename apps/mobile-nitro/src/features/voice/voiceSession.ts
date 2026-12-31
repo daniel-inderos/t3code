@@ -29,6 +29,7 @@ import {
   dictationEnabledAtom,
   disconnectedVoiceDestinationAtom,
   getNativeVoice,
+  tinyAsr,
   voiceRouteAtom,
 } from "../../state/voice.ts";
 import {
@@ -317,6 +318,9 @@ class GlobalVoiceSession {
       getTranscriber: () => {
         const route = appAtomRegistry.get(voiceRouteAtom);
         if (route !== null) return route.transcriber;
+        if (readPreferences().tinyAsrEnabled && tinyAsr.getSnapshot().state === "ready") {
+          return tinyAsr.transcriber;
+        }
         return isLocalAppleSpeechAvailable() ? appleTranscriber : null;
       },
       requestPermission: async () => {
@@ -522,6 +526,11 @@ export function useLocalSpeechAvailable(): boolean {
   );
 }
 
+export const useTinyAsrModel = () =>
+  useSyncExternalStore(tinyAsr.subscribe, tinyAsr.getSnapshot, tinyAsr.getSnapshot);
+
+const readUnused = () => null;
+
 export function useGlobalVoiceInput() {
   const enabled = useAtomValue(dictationEnabledAtom);
   const route = useAtomValue(voiceRouteAtom);
@@ -533,7 +542,16 @@ export function useGlobalVoiceInput() {
   );
   const m = useMessages();
   const localSpeech = useLocalSpeechAvailable();
-  const isAvailable = enabled && (route !== null ? route.transcriber !== null : localSpeech);
+  const tinyAsrEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.tinyAsrEnabled);
+  // Reading the model asks the file system, so only those who chose it do.
+  const tinyAsrModel = useSyncExternalStore(
+    tinyAsr.subscribe,
+    tinyAsrEnabled ? tinyAsr.getSnapshot : readUnused,
+    readUnused,
+  );
+  const isAvailable =
+    enabled &&
+    (route !== null ? route.transcriber !== null : tinyAsrModel?.state === "ready" || localSpeech);
   return {
     ...snapshot,
     state: resolveVoiceInputState(snapshot.state, m),

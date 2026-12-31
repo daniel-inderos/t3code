@@ -138,6 +138,27 @@ export const NITRO_LICENSES: ReadonlyArray<LicenseEntry> = [
     noticeText: mitNotice("Copyright (c) Callstack"),
   },
   {
+    key: "tinyasr",
+    name: "TinyASR",
+    version: msg("bundled native library"),
+    license: "Apache-2.0 AND MIT",
+    source: "https://github.com/dkaraush/tinyasr",
+    noticeText: [
+      apacheNotice(
+        "Copyright (c) TinyASR contributors. The downloaded model is trained on YODAS v3 (CC BY 3.0) and comes with Silero VAD.",
+      ),
+      mitNotice(
+        [
+          "Copyright (c) 2020-present Silero Team (Silero VAD)",
+          "Copyright (c) 2015 Bartłomiej Kamiński (generic-array)",
+          "Copyright (c) 2021 Marvin Countryman (simd-adler32)",
+          "Copyright (c) 2018 Carl Lerche (bytes)",
+          "Copyright (c) 2015 Markus Westerlind (combine)",
+        ].join("\n"),
+      ),
+    ].join("\n\n"),
+  },
+  {
     key: "ghostty",
     name: "Ghostty (libghostty-vt terminal emulator)",
     version: msg("bundled native library"),

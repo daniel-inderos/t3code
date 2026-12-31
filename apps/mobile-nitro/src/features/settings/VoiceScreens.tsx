@@ -71,6 +71,7 @@ import {
   removeVoiceModel,
   selectVoiceModel,
   setCloudVoiceKey,
+  tinyAsr,
   unloadVoiceModel,
   voiceBenchmarksAtom,
   voiceConnectionAtom,
@@ -92,6 +93,7 @@ import {
   rememberMicrophones,
 } from "../voice/microphonePriority.ts";
 import { deviceMicrophoneOrder, useLocalSpeechAvailable } from "../voice/voiceSession.ts";
+import { OnDeviceVoiceSection } from "./OnDeviceVoiceSection.tsx";
 import {
   ActionRow,
   ChoiceRow,
@@ -716,6 +718,15 @@ function useGrantEnvironment() {
   return { presentations, grant, grantEnvironment };
 }
 
+const LOCAL_SPEECH_UNAVAILABLE =
+  Platform.OS === "android"
+    ? msg(
+        "On-device transcription is not available on this device. Choose a connected environment above to transcribe with a local server model or a cloud provider.",
+      )
+    : msg(
+        "Dictation on this device needs iOS 26 or later, a supported device, and a supported language. Choose a connected environment above to transcribe on a server or cloud provider.",
+      );
+
 export function VoiceScreen() {
   const m = useMessages();
   const dictationEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.dictationEnabled);
@@ -787,32 +798,21 @@ export function VoiceScreen() {
       </GroupedSection>
 
       {destination === null ? (
-        <GroupedSection
-          {...(localSpeechAvailable
-            ? {}
-            : {
-                footer:
-                  Platform.OS === "android"
-                    ? m(
-                        msg(
-                          "On-device transcription is not available on this device. Choose a connected environment above to transcribe with a local server model or a cloud provider.",
-                        ),
-                      )
-                    : m(
-                        msg(
-                          "Dictation on this device needs iOS 26 or later, a supported device, and a supported language. Choose a connected environment above to transcribe on a server or cloud provider.",
-                        ),
-                      ),
-              })}
-        >
-          <GroupedRow
-            icon="iphone"
-            title={m(msg("On-device transcription"))}
-            subtitle={
-              localSpeechAvailable ? m(msg("Ready")) : m(msg("Not available on this device"))
-            }
-          />
-        </GroupedSection>
+        tinyAsr.isSupported() ? (
+          <OnDeviceVoiceSection systemAvailable={localSpeechAvailable} />
+        ) : (
+          <GroupedSection
+            {...(localSpeechAvailable ? {} : { footer: m(LOCAL_SPEECH_UNAVAILABLE) })}
+          >
+            <GroupedRow
+              icon="iphone"
+              title={m(msg("On-device transcription"))}
+              subtitle={
+                localSpeechAvailable ? m(msg("Ready")) : m(msg("Not available on this device"))
+              }
+            />
+          </GroupedSection>
+        )
       ) : grantEnvironmentId === null ? null : destination.kind === "cloud" ? (
         <GroupedSection>
           <CloudVoiceStatus destination={destination} label={grantLabel} />

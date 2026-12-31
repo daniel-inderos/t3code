@@ -10,10 +10,11 @@ export const VOICE_AUDIO_GRANT_STORAGE_KEY = "t3code:voice-audio-grant:v1";
 export const voiceAudioGrantSavedKey = (id: string) =>
   `${VOICE_AUDIO_GRANT_STORAGE_KEY}:saved:${id}`;
 
-// "device" is Apple Speech in the macOS desktop app. Audio stays on this device, so it stays out of the shared contract.
+// "device" is Apple Speech in the macOS desktop app, "tinyasr" the model this client downloads and runs itself.
+// Audio stays on this device, so both stay out of the shared contract.
 export const AudioDestination = Schema.Union([
   VoiceTranscriptionDestination,
-  Schema.Struct({ kind: Schema.Literal("device") }),
+  Schema.Struct({ kind: Schema.Literals(["device", "tinyasr"]) }),
 ]);
 export type AudioDestination = typeof AudioDestination.Type;
 

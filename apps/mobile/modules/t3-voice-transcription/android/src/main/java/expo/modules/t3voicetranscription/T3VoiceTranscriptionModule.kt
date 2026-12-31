@@ -1,12 +1,15 @@
 package expo.modules.t3voicetranscription
 
 import android.content.res.Resources
+import android.net.Uri
 import android.os.Build
+import com.t3tools.tinyasr.TinyAsr
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.modules.ModuleDefinitionBuilder
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -30,6 +33,7 @@ class T3VoiceTranscriptionModule : Module() {
     Name("T3VoiceTranscription")
 
     defineDecodeRecording()
+    defineTinyAsr()
 
     AsyncFunction("checkAvailability").Coroutine<Boolean> {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -96,9 +100,7 @@ class T3VoiceTranscriptionModule : Module() {
       }
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      defineLiveRecorder()
-    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) defineLiveRecorder()
 
     AsyncFunction("cancel") { id: Int, promise: Promise ->
       scope.launch {
@@ -118,8 +120,40 @@ class T3VoiceTranscriptionModule : Module() {
     AsyncFunction("decodeRecording").Coroutine { uri: String ->
       val context = requireNotNull(appContext.reactContext)
       withContext(Dispatchers.IO) {
-        require(android.net.Uri.parse(uri).scheme == "file") { "Expected a local recording." }
+        require(Uri.parse(uri).scheme == "file") { "Expected a local recording." }
         withRecordedPcm(context, uri) { pcm -> pcm.readBytes() }
+      }
+    }
+  }
+
+  private fun ModuleDefinitionBuilder.defineTinyAsr() {
+    fun context() = requireNotNull(appContext.reactContext).applicationContext
+    Function("isTinyAsrSupported") { TinyAsr.isSupported }
+    Function("isTinyAsrInstalled") { urls: List<String> -> TinyAsr.isInstalled(context(), urls) }
+    Function("tinyAsrDownloadedBytes") { TinyAsr.downloadedBytes.toDouble() }
+    Function("cancelTinyAsrDownload") { TinyAsr.cancelDownload() }
+    AsyncFunction("downloadTinyAsr").Coroutine { urls: List<String> ->
+      withContext(Dispatchers.IO) { TinyAsr.download(context(), urls) }
+    }
+    AsyncFunction("removeTinyAsr").Coroutine<Unit> {
+      withContext(Dispatchers.IO) { TinyAsr.remove(context()) }
+    }
+    AsyncFunction("loadTinyAsr").Coroutine { urls: List<String> ->
+      withContext(Dispatchers.IO) { TinyAsr.load(context(), urls) }
+    }
+    AsyncFunction("transcribeWithTinyAsr").Coroutine {
+        uri: String,
+        urls: List<String>,
+        languages: String
+      ->
+      withContext(Dispatchers.IO) {
+        // The live recorder's file already is PCM; expo-audio's is encoded.
+        val pcm = if (recorders.values.any { it.uri == uri }) {
+          File(requireNotNull(Uri.parse(uri).path)).readBytes()
+        } else {
+          withRecordedPcm(context(), uri) { it.readBytes() }
+        }
+        TinyAsr.transcribe(context(), pcm, urls, languages)
       }
     }
   }

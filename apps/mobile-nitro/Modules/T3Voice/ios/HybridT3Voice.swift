@@ -126,37 +126,34 @@ final class HybridT3Voice: HybridT3VoiceSpec {
   }
 
   func decodeRecording(path: String) throws -> any Promise<ArrayBuffer> {
+    return .async { try ArrayBuffer.copy(data: decodePcm(path)) }
+  }
+
+  func isTinyAsrSupported() throws -> Bool { true }
+
+  func isTinyAsrInstalled(urls: [String]) throws -> Bool { TinyAsr.shared.isInstalled(urls) }
+
+  func downloadTinyAsr(urls: [String]) throws -> any Promise<Void> {
+    return .async { try await TinyAsr.shared.download(urls) }
+  }
+
+  func tinyAsrDownloadedBytes() throws -> Double { Double(TinyAsr.shared.downloadedBytes) }
+
+  func cancelTinyAsrDownload() throws { TinyAsr.shared.cancelDownload() }
+
+  func removeTinyAsr() throws -> any Promise<Void> {
+    return .async { try await TinyAsr.shared.remove() }
+  }
+
+  func loadTinyAsr(urls: [String]) throws -> any Promise<Void> {
+    return .async { try await TinyAsr.shared.load(urls) }
+  }
+
+  func transcribeWithTinyAsr(path: String, urls: [String], languages: String) throws
+    -> any Promise<String>
+  {
     return .async {
-      let url = URL(fileURLWithPath: path)
-      var opened: ExtAudioFileRef?
-      try checkOSStatus(ExtAudioFileOpenURL(url as CFURL, &opened))
-      guard let file = opened else { throw RuntimeError("Could not open recording file") }
-      defer { ExtAudioFileDispose(file) }
-      var format = AudioStreamBasicDescription(
-        mSampleRate: 16_000, mFormatID: kAudioFormatLinearPCM,
-        mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
-        mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2,
-        mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
-      let formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-      try checkOSStatus(
-        ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, formatSize, &format))
-      var pcm = Data()
-      var chunk = [Int16](repeating: 0, count: 8192)
-      try chunk.withUnsafeMutableBytes { bytes in
-        while true {
-          var frames = UInt32(bytes.count / 2)
-          var buffers = AudioBufferList(
-            mNumberBuffers: 1,
-            mBuffers: AudioBuffer(
-              mNumberChannels: 1, mDataByteSize: UInt32(bytes.count), mData: bytes.baseAddress))
-          try checkOSStatus(ExtAudioFileRead(file, &frames, &buffers))
-          if frames == 0 { break }
-          let count = Int(frames) * 2
-          pcm.append(contentsOf: bytes.prefix(count))
-        }
-      }
-      guard !pcm.isEmpty else { throw RuntimeError("Recording is empty") }
-      return try ArrayBuffer.copy(data: pcm)
+      try await TinyAsr.shared.transcribe(decodePcm(path), urls: urls, languages: languages)
     }
   }
 
@@ -191,6 +188,40 @@ final class HybridT3Voice: HybridT3VoiceSpec {
       return try await AppleSpeechEngine.transcribe(locale, file: URL(fileURLWithPath: path))
     }
   }
+}
+
+/// 16 kHz mono signed 16-bit audio.
+private func decodePcm(_ path: String) throws -> Data {
+  let url = URL(fileURLWithPath: path)
+  var opened: ExtAudioFileRef?
+  try checkOSStatus(ExtAudioFileOpenURL(url as CFURL, &opened))
+  guard let file = opened else { throw RuntimeError("Could not open recording file") }
+  defer { ExtAudioFileDispose(file) }
+  var format = AudioStreamBasicDescription(
+    mSampleRate: 16_000, mFormatID: kAudioFormatLinearPCM,
+    mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+    mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2,
+    mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
+  let formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+  try checkOSStatus(
+    ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, formatSize, &format))
+  var pcm = Data()
+  var chunk = [Int16](repeating: 0, count: 8192)
+  try chunk.withUnsafeMutableBytes { bytes in
+    while true {
+      var frames = UInt32(bytes.count / 2)
+      var buffers = AudioBufferList(
+        mNumberBuffers: 1,
+        mBuffers: AudioBuffer(
+          mNumberChannels: 1, mDataByteSize: UInt32(bytes.count), mData: bytes.baseAddress))
+      try checkOSStatus(ExtAudioFileRead(file, &frames, &buffers))
+      if frames == 0 { break }
+      let count = Int(frames) * 2
+      pcm.append(contentsOf: bytes.prefix(count))
+    }
+  }
+  guard !pcm.isEmpty else { throw RuntimeError("Recording is empty") }
+  return pcm
 }
 
 private func checkOSStatus(_ status: OSStatus) throws {

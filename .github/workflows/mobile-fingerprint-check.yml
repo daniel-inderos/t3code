@@ -62,7 +62,7 @@ jobs:
             apps/mobile/ ':(exclude)apps/mobile/src/' \
             ':(glob,exclude)apps/mobile/**/*.test.ts' ':(glob,exclude)apps/mobile/**/*.test.tsx' \
             ':(glob,exclude)apps/mobile/*.md' \
-            native/apple-speech/AppleSpeechEngine.swift \
+            native/apple-speech/AppleSpeechEngine.swift native/tinyasr/TinyAsr.swift native/tinyasr/TinyAsr.kt \
             scripts/lib/brand-assets.ts scripts/lib/public-config.ts \
             assets/ patches/ package.json pnpm-lock.yaml pnpm-workspace.yaml \
             .github/workflows/mobile-fingerprint-check.yml)
@@ -136,6 +136,7 @@ jobs:
             /infra/*/package.json
             !/native/*
             /native/apple-speech/
+            /native/tinyasr/
           sparse-checkout-cone-mode: false
 
       - name: Setup Vite+
