@@ -721,7 +721,11 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       if (tinyAsr) {
         const installed = await isTinyAsrInstalled();
         if (request !== startRequestRef.current) return;
-        if (!installed) return downloadOnDevice();
+        if (!installed) {
+          // Clears an earlier error, which would hide the download.
+          destinationSession.cancel();
+          return downloadOnDevice();
+        }
       }
       await destinationSession.start(createTarget());
       return;
