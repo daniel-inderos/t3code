@@ -799,10 +799,7 @@ export function VoiceScreen() {
 
       {destination === null ? (
         tinyAsr.isSupported() ? (
-          <OnDeviceVoiceSection
-            systemAvailable={localSpeechAvailable}
-            unavailable={m(LOCAL_SPEECH_UNAVAILABLE)}
-          />
+          <OnDeviceVoiceSection systemAvailable={localSpeechAvailable} />
         ) : (
           <GroupedSection
             {...(localSpeechAvailable ? {} : { footer: m(LOCAL_SPEECH_UNAVAILABLE) })}

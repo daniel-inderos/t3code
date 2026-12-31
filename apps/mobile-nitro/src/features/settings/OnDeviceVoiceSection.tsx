@@ -15,22 +15,16 @@ import { ActionRow, ChoiceRow } from "./controls.tsx";
 const SYSTEM_SPEECH = Platform.OS === "android" ? "Google speech services" : "Apple Speech";
 
 /** What transcribes recordings that stay on this device: the system, or a model T3 Code downloads. */
-export function OnDeviceVoiceSection(props: {
-  readonly systemAvailable: boolean;
-  readonly unavailable: string;
-}) {
+export function OnDeviceVoiceSection(props: { readonly systemAvailable: boolean }) {
   const m = useMessages();
   const enabled = useAtomValue(preferencesAtom, (prefs) => prefs.tinyAsrEnabled);
   const { state, downloaded } = useTinyAsrModel();
-  const footer = enabled
-    ? state !== "ready" && props.systemAvailable
+  const footer =
+    enabled && state !== "ready" && props.systemAvailable
       ? m(
           msg`Dictation uses ${{ service: SYSTEM_SPEECH }} until ${{ model: TINY_ASR_LABEL }} is downloaded.`,
         )
-      : null
-    : props.systemAvailable
-      ? null
-      : props.unavailable;
+      : null;
   const choose = (tinyAsrEnabled: boolean) =>
     // The switch already shows the choice, and it is saved with the next change.
     void savePreferences({ tinyAsrEnabled }).catch(() => {});

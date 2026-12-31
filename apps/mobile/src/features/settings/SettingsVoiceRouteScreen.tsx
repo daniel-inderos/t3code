@@ -334,11 +334,7 @@ export function SettingsVoiceRouteScreen() {
           ) : null}
         </SettingsSection>
         {!destination && tinyAsr.isSupported() ? (
-          <OnDeviceVoiceSection
-            system={transcriber}
-            systemStatus={systemStatus}
-            unavailable={m(UNAVAILABLE_EXPLANATION)}
-          />
+          <OnDeviceVoiceSection system={transcriber} systemStatus={systemStatus} />
         ) : null}
         {status ? (
           <SettingsSection

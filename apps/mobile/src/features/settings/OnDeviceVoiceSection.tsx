@@ -23,7 +23,6 @@ const SYSTEM_SPEECH = Platform.OS === "android" ? "Google speech services" : "Ap
 export function OnDeviceVoiceSection(props: {
   readonly system: VoiceTranscriber | null | "checking";
   readonly systemStatus: string;
-  readonly unavailable: string;
 }) {
   const gt = useGT();
   const enabled = useAtomValue(tinyAsrEnabledAtom);
@@ -33,13 +32,9 @@ export function OnDeviceVoiceSection(props: {
     <SettingsSection
       title={gt`On-device transcription`}
       footer={
-        enabled
-          ? state !== "ready" && props.system !== null
-            ? gt`Dictation uses ${{ service: SYSTEM_SPEECH }} until ${{ model: TINY_ASR_LABEL }} is downloaded.`
-            : undefined
-          : props.system === null
-            ? props.unavailable
-            : undefined
+        enabled && state !== "ready" && props.system !== null
+          ? gt`Dictation uses ${{ service: SYSTEM_SPEECH }} until ${{ model: TINY_ASR_LABEL }} is downloaded.`
+          : undefined
       }
     >
       <ListChoiceRow
