@@ -17,7 +17,7 @@ export type TinyAsrRequest =
   | { readonly type: "finish" | "stop"; readonly id: number };
 
 export type TinyAsrReply =
-  | { readonly type: "loaded" | "unusable-model" }
+  | { readonly type: "loaded" | "missing-model" | "damaged-model" }
   | { readonly type: "finished"; readonly id: number; readonly text: string }
   | { readonly type: "failed"; readonly message: string };
 
@@ -189,18 +189,20 @@ function startWorker() {
     if (data.type === "loaded") ready.resolve();
     else if (data.type === "failed") fail(new Error(data.message));
     else if (data.type === "finished") loaded?.recordings.get(data.id)?.resolve(data.text);
-    else
-      // Incomplete, damaged or from another release: only a new download helps.
-      void forgetModel().finally(() =>
-        fail(
-          new VoiceTranscriptionError({
-            code: "unavailable",
-            ...translatableMessage(
-              msg("The speech model is not on this device anymore. Try again to download it."),
-            ),
-          }),
+    else {
+      const error = new VoiceTranscriptionError({
+        code: "unavailable",
+        ...translatableMessage(
+          msg("The speech model is not on this device anymore. Try again to download it."),
         ),
-      );
+      });
+      // Missing files may be on their way in another tab. Damaged ones only a new download helps.
+      if (data.type === "damaged-model") void forgetModel().finally(() => fail(error));
+      else {
+        setModel({ state: "missing", downloaded: 0 });
+        fail(error);
+      }
+    }
   });
   post(worker, {
     type: "load",

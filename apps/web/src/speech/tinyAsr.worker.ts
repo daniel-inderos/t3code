@@ -55,14 +55,14 @@ async function load(wasmUrl: string, urls: readonly string[]) {
     }),
   );
   const [asr, vad, lid] = files;
-  if (!asr || !vad || !lid) return reply({ type: "unusable-model" });
+  if (!asr || !vad || !lid) return reply({ type: "missing-model" });
   const response = await fetch(wasmUrl);
   const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
   wasm = instance.exports as unknown as Exports;
   engine = lend([asr, vad, lid], (a, v, l) =>
     wasm.t3_tinyasr_load(a!, asr.length, v!, vad.length, l!, lid.length, 1),
   );
-  reply({ type: engine ? "loaded" : "unusable-model" });
+  reply({ type: engine ? "loaded" : "damaged-model" });
 }
 
 async function handle(request: TinyAsrRequest) {

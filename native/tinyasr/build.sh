@@ -18,9 +18,11 @@ case "${1:-}" in
     out="$root/apps/web/src/speech/vendor"
     mkdir -p "$out"
     build wasm32-unknown-unknown "-C target-feature=+simd128" web &
+    plain=$!
     build wasm32-unknown-unknown "-C target-feature=+simd128,+relaxed-simd" web-relaxed &
-    wait -n
-    wait -n
+    relaxed=$!
+    wait "$plain"
+    wait "$relaxed"
     cp target/web/wasm32-unknown-unknown/release/t3_tinyasr.wasm "$out/tinyasr.wasm"
     # About 1.5 times as fast, where the browser has relaxed SIMD.
     cp target/web-relaxed/wasm32-unknown-unknown/release/t3_tinyasr.wasm "$out/tinyasr-relaxed.wasm"

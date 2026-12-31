@@ -47,10 +47,11 @@ export function createNativeTinyAsr(native: () => NativeTinyAsr | null) {
 
   async function runDownload(module: NativeTinyAsr) {
     setModel({ state: "downloading", downloaded: 0 });
-    const progress = setInterval(
-      () => setModel({ state: "downloading", downloaded: module.tinyAsrDownloadedBytes() }),
-      PROGRESS_INTERVAL_MS,
-    );
+    const progress = setInterval(() => {
+      // The native download may not have started yet when it was cancelled.
+      if (cancelled) module.cancelTinyAsrDownload();
+      setModel({ state: "downloading", downloaded: module.tinyAsrDownloadedBytes() });
+    }, PROGRESS_INTERVAL_MS);
     try {
       await module.downloadTinyAsr(urls);
       // Cancelled between two files or while the model loaded.
